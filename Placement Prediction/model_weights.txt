@@ -1,0 +1,21 @@
+Placement Predictor — Trained Logistic Regression Weights
+============================================================
+
+Training samples : 200
+Test Accuracy    : 97.50%
+ROC-AUC          : 1.0000
+
+Weights (copy into JS weights object):
+
+  bias                : -21.595933
+  cgpa                : 2.028266
+  internships         : 1.471346
+  projects            : 1.070964
+  backlog_penalty     : -4.647008
+  codingTest          : 3.068126
+  englishTest         : 3.257665
+  branch_cse          : 0.0
+  branch_ece          : 0.0
+  branch_mech         : 0.0
+  branch_civil        : 0.0
+  branch_other        : 0.0

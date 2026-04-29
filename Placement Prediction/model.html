@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Placement Prediction</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    :root {
+      --bg:#0b0f1a; --panel:#111827; --panel2:#161f30;
+      --muted:#6b7280; --text:#e5e7eb; --text2:#9ca3af;
+      --border:rgba(255,255,255,0.07); --radius:14px;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,Inter,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+    /* ── HEADER ── */
+    .app-header{background:linear-gradient(135deg,#0f1e3d 0%,#0b1222 100%);border-bottom:1px solid var(--border);padding:18px 32px;display:flex;align-items:center;gap:14px}
+    .app-header .logo{width:42px;height:42px;background:linear-gradient(135deg,#22c55e,#3b82f6);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff}
+    .app-header h1{font-size:20px;font-weight:600;letter-spacing:.3px}
+    .app-header p{font-size:13px;color:var(--text2);margin-top:2px}
+    .header-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+    .header-badge{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#86efac;font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px}
+    .ml-status{font-size:11px;font-weight:500;padding:4px 10px;border-radius:999px;border:1px solid transparent}
+    .ml-status.online{background:rgba(34,197,94,.1);color:#86efac;border-color:rgba(34,197,94,.25)}
+    .ml-status.offline{background:rgba(239,68,68,.1);color:#fca5a5;border-color:rgba(239,68,68,.25)}
+    .save-status{font-size:12px;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid transparent;display:none}
+    .save-status.saving{background:rgba(245,158,11,.12);color:#fcd34d;border-color:rgba(245,158,11,.3);display:inline-block}
+    .save-status.saved{background:rgba(34,197,94,.12);color:#86efac;border-color:rgba(34,197,94,.3);display:inline-block}
+    .save-status.error{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.3);display:inline-block}
+
+    /* ── LAYOUT ── */
+    .container{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
+
+    /* ── STEP NAV ── */
+    .steps-nav{display:flex;margin-bottom:28px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+    .step-tab{flex:1;padding:13px 10px;text-align:center;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;border:none;background:transparent;border-right:1px solid var(--border);transition:all .2s;display:flex;align-items:center;justify-content:center;gap:7px}
+    .step-tab:last-child{border-right:none}
+    .step-tab.active{background:rgba(59,130,246,.12);color:#93c5fd}
+    .step-tab.done{color:#86efac}
+    .step-num{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.08);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .step-tab.active .step-num{background:#3b82f6;color:#fff}
+    .step-tab.done .step-num{background:#22c55e;color:#fff}
+
+    /* ── CARDS ── */
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:26px 28px;margin-bottom:20px}
+    .card-title{font-size:17px;font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:10px}
+    .card-sub{font-size:13px;color:var(--text2);margin-bottom:20px}
+    .card-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+
+    /* ── FORM ── */
+    .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+    .field{display:flex;flex-direction:column;gap:6px}
+    .field label{font-size:12px;color:#cbd5e1;font-weight:500;letter-spacing:.2px}
+    input[type="number"],select{background:#0b1222;color:var(--text);border:1px solid rgba(255,255,255,.10);border-radius:9px;padding:10px 13px;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+    input[type="number"]:focus,select:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+    .btn-row{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}
+    .btn{appearance:none;border:0;padding:12px 22px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:7px}
+    .btn-primary{background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;box-shadow:0 4px 14px rgba(34,197,94,.25)}
+    .btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(34,197,94,.35)}
+    .btn-secondary{background:transparent;border:1px solid rgba(255,255,255,.14);color:var(--text)}
+    .btn-secondary:hover{background:rgba(255,255,255,.05)}
+    .btn-blue{background:linear-gradient(135deg,#3b82f6,#1d4ed8);color:#fff;box-shadow:0 4px 14px rgba(59,130,246,.25)}
+    .btn-blue:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(59,130,246,.35)}
+    .btn:disabled{opacity:.5;cursor:not-allowed;transform:none !important}
+
+    /* ── QUIZ ── */
+    .question-block{margin-bottom:18px;padding:18px;background:rgba(255,255,255,.025);border:1px solid var(--border);border-radius:10px}
+    .question-block h4{font-size:14px;font-weight:600;margin-bottom:10px;color:#c7d2fe}
+    .question-block pre{background:#0b1222;padding:10px 13px;border-radius:7px;margin:8px 0 12px;color:#e5e7eb;font-size:13px;border:1px solid var(--border);overflow-x:auto}
+    .opt-label{display:flex;align-items:center;gap:9px;padding:8px 12px;margin:5px 0;border-radius:7px;cursor:pointer;font-size:13px;color:var(--text2);border:1px solid transparent;transition:all .15s}
+    .opt-label:hover{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.2);color:var(--text)}
+    .opt-label input[type="radio"]{accent-color:#3b82f6}
+    .opt-label.correct{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.3);color:#86efac}
+    .opt-label.wrong{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#fca5a5}
+
+    /* ── SCORE ── */
+    .score-banner{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-radius:10px;margin-top:14px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25)}
+    .score-banner.bad{background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.25)}
+    .score-banner .score-val{font-size:22px;font-weight:700;color:#86efac}
+    .score-banner.bad .score-val{color:#fca5a5}
+    .score-banner .score-lbl{font-size:12px;color:var(--text2);margin-top:2px}
+
+    /* ── RESULT ── */
+    .result-card{margin-top:22px;border-radius:13px;overflow:hidden;border:1px solid var(--border);display:none}
+    .result-top{padding:22px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .prob-big{font-size:42px;font-weight:700;line-height:1;letter-spacing:-1px}
+    .prob-big.green{color:#4ade80}.prob-big.amber{color:#fbbf24}.prob-big.red{color:#f87171}
+    .result-label{font-size:13px;color:var(--text2);margin-top:4px}
+    .source-tag{font-size:11px;padding:3px 8px;border-radius:4px;margin-top:6px;display:inline-block}
+    .source-tag.ml{background:rgba(34,197,94,.12);color:#86efac}
+    .source-tag.fallback{background:rgba(245,158,11,.12);color:#fcd34d}
+    .verdict-badge{padding:8px 16px;border-radius:999px;font-weight:700;font-size:14px;letter-spacing:.5px}
+    .verdict-badge.likely{background:rgba(34,197,94,.15);color:#86efac;border:1px solid rgba(34,197,94,.4)}
+    .verdict-badge.moderate{background:rgba(245,158,11,.15);color:#fcd34d;border:1px solid rgba(245,158,11,.4)}
+    .verdict-badge.unlikely{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid rgba(239,68,68,.4)}
+
+    /* ── GAUGE ── */
+    .gauge-wrap{padding:0 24px 20px}
+    .gauge-track{height:10px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden}
+    .gauge-fill{height:100%;border-radius:5px;transition:width 1s cubic-bezier(.4,0,.2,1)}
+    .gauge-markers{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:5px}
+
+    /* ── FACTORS ── */
+    .breakdown{padding:0 24px 22px}
+    .breakdown-title{font-size:12px;color:var(--text2);font-weight:600;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px}
+    .factor-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+    .factor-name{width:110px;font-size:12px;color:var(--text2);flex-shrink:0}
+    .factor-bar-wrap{flex:1;height:6px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden}
+    .factor-bar{height:100%;border-radius:3px;transition:width .8s ease}
+    .factor-val{width:38px;text-align:right;font-size:12px;font-weight:500}
+
+    /* ── TIPS ── */
+    .tips-row{padding:0 24px 22px}
+    .tip-item{display:flex;gap:10px;align-items:flex-start;padding:10px 13px;border-radius:8px;margin-bottom:7px;background:rgba(255,255,255,.025);border:1px solid var(--border);font-size:13px}
+    .tip-icon{flex-shrink:0;font-size:15px;margin-top:1px}
+
+    /* ── SAVE CONFIRM ── */
+    .save-confirm{margin-top:14px;padding:12px 16px;border-radius:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);font-size:13px;color:#86efac;display:none}
+    .save-confirm.error{background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.25);color:#fca5a5}
+
+    /* ── ACCURACY ── */
+    .accuracy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+    .acc-metric{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:14px 16px;text-align:center}
+    .acc-metric .acc-val{font-size:26px;font-weight:700}
+    .acc-metric .acc-lbl{font-size:11px;color:var(--text2);margin-top:4px}
+    .acc-metric .acc-sub{font-size:10px;color:var(--muted);margin-top:2px}
+    .charts-row{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:22px}
+    .chart-box{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:16px}
+    .chart-box h4{font-size:13px;font-weight:600;color:var(--text2);margin-bottom:14px}
+    .conf-cell{border-radius:8px;padding:12px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+    .conf-cell .conf-num{font-size:22px;font-weight:700}
+    .conf-cell .conf-lbl{font-size:10px;color:var(--text2)}
+    .conf-cell.tp{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25)}
+    .conf-cell.tn{background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25)}
+    .conf-cell.fp{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2)}
+    .conf-cell.fn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2)}
+    .conf-cell.tp .conf-num{color:#4ade80}.conf-cell.tn .conf-num{color:#60a5fa}
+    .conf-cell.fp .conf-num{color:#f87171}.conf-cell.fn .conf-num{color:#fbbf24}
+    .roc-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
+    .roc-leg-item{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text2)}
+    .roc-dot{width:10px;height:3px;border-radius:2px}
+    .cv-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+    .cv-table th{text-align:left;padding:8px 12px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--border)}
+    .cv-table td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.04);color:var(--text2)}
+    .cv-table tr:last-child td{border-bottom:none}
+    .cv-table .highlight{color:var(--text);font-weight:500}
+    .cv-bar-cell{padding:9px 12px}
+    .cv-bar-wrap{height:6px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden}
+    .cv-bar-fill{height:100%;border-radius:3px;background:#3b82f6}
+    .section-divider{display:flex;align-items:center;gap:12px;margin:30px 0 20px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+    .section-divider::before,.section-divider::after{content:'';flex:1;height:1px;background:var(--border)}
+    .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.2px}
+    .pill-green{background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.25)}
+    .pill-blue{background:rgba(59,130,246,.12);color:#93c5fd;border:1px solid rgba(59,130,246,.25)}
+    .pill-amber{background:rgba(245,158,11,.12);color:#fcd34d;border:1px solid rgba(245,158,11,.25)}
+    .section-panel{display:none}
+    .section-panel.active{display:block}
+    .retake-hint{font-size:12px;color:var(--muted);margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--border)}
+    footer{text-align:center;color:var(--muted);font-size:12px;margin-top:40px;padding-top:20px;border-top:1px solid var(--border)}
+    @media(max-width:640px){.charts-row{grid-template-columns:1fr}.accuracy-grid{grid-template-columns:repeat(2,1fr)}.app-header{padding:14px 16px}.card{padding:18px}.prob-big{font-size:32px}.steps-nav{overflow-x:auto}.step-tab{white-space:nowrap;font-size:12px}.header-right{gap:6px}}
+  </style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="logo">P</div>
+  <div>
+    <h1>Placement Predictor</h1>
+    <p>Logistic regression &middot; Spring Boot + MySQL &middot; Python ML</p>
+  </div>
+  <div class="header-right">
+    <span class="ml-status offline" id="mlStatus">&#9679; ML offline</span>
+    <span class="save-status" id="saveStatus"></span>
+    <div class="header-badge">&#x1F9E0; ML Powered</div>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="steps-nav">
+    <button type="button" class="step-tab active" onclick="showSection('coding')" id="tab-coding"><span class="step-num">1</span>Coding Test</button>
+    <button type="button" class="step-tab" onclick="showSection('english')" id="tab-english"><span class="step-num">2</span>English Test</button>
+    <button type="button" class="step-tab" onclick="showSection('predict')" id="tab-predict"><span class="step-num">3</span>Predict</button>
+    <button type="button" class="step-tab" onclick="showSection('accuracy')" id="tab-accuracy"><span class="step-num">4</span>Model Accuracy</button>
+  </div>
+
+  <!-- ════════ SECTION 1: CODING ════════ -->
+  <div class="section-panel active" id="sec-coding">
+    <div class="card">
+      <div class="card-title"><div class="card-icon" style="background:rgba(99,102,241,.15);color:#a5b4fc;">&#128187;</div>Coding Assessment</div>
+      <p class="card-sub">Random questions each session. One attempt per load — refresh to retake.</p>
+      <div id="codingTestDiv">
+        <div id="codingQuestionsContainer"></div>
+        <div style="margin-top:16px;display:flex;gap:12px;">
+          <button type="button" class="btn btn-blue" onclick="submitCodingTest()">&#10003; Submit Coding Test</button>
+        </div>
+      </div>
+      <div id="codingDone" style="display:none;">
+        <div class="score-banner" id="codingBanner">
+          <div><div class="score-val" id="codingScoreVal">0/10</div><div class="score-lbl">Coding Assessment Score</div></div>
+          <div id="codingScorePill"></div>
+        </div>
+        <p class="retake-hint">Reload the page (F5) to retake. One submission per session.</p>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;">
+      <button type="button" class="btn btn-primary" onclick="showSection('english')">Next: English Test &#8594;</button>
+    </div>
+  </div>
+
+  <!-- ════════ SECTION 2: ENGLISH ════════ -->
+  <div class="section-panel" id="sec-english">
+    <div class="card">
+      <div class="card-title"><div class="card-icon" style="background:rgba(34,197,94,.12);color:#86efac;">&#128218;</div>English Proficiency Assessment</div>
+      <p class="card-sub">Random questions each session. One attempt per load — refresh to retake.</p>
+      <div id="englishTestDiv">
+        <div id="englishQuestionsContainer"></div>
+        <div style="margin-top:16px;display:flex;gap:12px;">
+          <button type="button" class="btn btn-blue" onclick="submitEnglishTest()">&#10003; Submit English Test</button>
+        </div>
+      </div>
+      <div id="englishDone" style="display:none;">
+        <div class="score-banner" id="englishBanner">
+          <div><div class="score-val" id="englishScoreVal">0/5</div><div class="score-lbl">English Proficiency Score</div></div>
+          <div id="englishScorePill"></div>
+        </div>
+        <p class="retake-hint">Reload the page (F5) to retake. One submission per session.</p>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+      <button type="button" class="btn btn-secondary" onclick="showSection('coding')">&#8592; Back</button>
+      <button type="button" class="btn btn-primary" onclick="showSection('predict')">Next: Predict &#8594;</button>
+    </div>
+  </div>
+
+  <!-- ════════ SECTION 3: PREDICT ════════ -->
+  <div class="section-panel" id="sec-predict">
+    <div class="card">
+      <div class="card-title"><div class="card-icon" style="background:rgba(245,158,11,.12);color:#fcd34d;">&#127919;</div>Placement Probability Predictor</div>
+      <p class="card-sub">Fill in your profile. If the Python ML server is running, it uses your trained model. Otherwise falls back to the built-in weights.</p>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;">
+        <span class="pill pill-blue" id="pillCoding">&#128187; Coding: not attempted</span>
+        <span class="pill pill-green" id="pillEnglish">&#128218; English: not attempted</span>
+      </div>
+
+      <form id="predForm">
+        <div class="form-grid">
+          <div class="field"><label for="cgpa">CGPA (0 – 10)</label><input type="number" id="cgpa" min="0" max="10" step="0.01" placeholder="e.g., 8.2" required /></div>
+          <div class="field"><label for="internships">Internships</label><input type="number" id="internships" min="0" max="10" step="1" placeholder="e.g., 2" required /></div>
+          <div class="field"><label for="projects">Projects</label><input type="number" id="projects" min="0" max="20" step="1" placeholder="e.g., 4" required /></div>
+          <div class="field"><label for="branch">Branch</label>
+            <select id="branch" required>
+              <option value="cse">CSE / IT</option><option value="ece">ECE / EEE</option>
+              <option value="mech">Mechanical</option><option value="civil">Civil</option><option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field"><label for="backlogs">Active Backlogs</label>
+            <select id="backlogs" required><option value="0">None</option><option value="1">1 or more</option></select>
+          </div>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary" id="predictBtn">&#127919; Predict Placement</button>
+            <button type="button" class="btn btn-secondary" id="resetBtn">&#8635; Reset</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="save-confirm" id="saveConfirm"></div>
+
+      <div class="result-card" id="resultCard">
+        <div class="result-top">
+          <div>
+            <div class="prob-big" id="probBig">—</div>
+            <div class="result-label">Placement probability</div>
+            <div class="source-tag" id="sourceTag"></div>
+          </div>
+          <div class="verdict-badge" id="verdictBadge">—</div>
+        </div>
+        <div class="gauge-wrap">
+          <div class="gauge-track"><div class="gauge-fill" id="gaugeFill" style="width:0%;"></div></div>
+          <div class="gauge-markers"><span>0%</span><span>Low risk</span><span>50%</span><span>High chance</span><span>100%</span></div>
+        </div>
+        <div class="breakdown">
+          <div class="breakdown-title">Factor contribution</div>
+          <div id="factorRows"></div>
+        </div>
+        <div class="tips-row">
+          <div class="breakdown-title">Personalised tips</div>
+          <div id="tipsDiv"></div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+      <button type="button" class="btn btn-secondary" onclick="showSection('english')">&#8592; Back</button>
+      <button type="button" class="btn btn-primary" onclick="showSection('accuracy')">View Model Accuracy &#8594;</button>
+    </div>
+  </div>
+
+  <!-- ════════ SECTION 4: ACCURACY ════════ -->
+  <div class="section-panel" id="sec-accuracy">
+    <div class="card">
+      <div class="card-title"><div class="card-icon" style="background:rgba(59,130,246,.12);color:#93c5fd;">&#128200;</div>Model Accuracy &amp; Evaluation</div>
+      <p class="card-sub">Metrics computed on a 200-row synthetic test set using the same logistic regression formula. Labels include independent noise to avoid inflated accuracy.</p>
+      <div class="accuracy-grid" id="metricsGrid"></div>
+      <div class="charts-row">
+        <div class="chart-box">
+          <h4>&#128202; Feature importance (weight magnitude)</h4>
+          <div style="position:relative;height:210px;"><canvas id="featureChart" role="img" aria-label="Feature importance bar chart">Feature importance chart</canvas></div>
+        </div>
+        <div class="chart-box">
+          <h4>&#129311; Confusion matrix (threshold = 0.50)</h4>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Predicted &#8594;</div>
+          <div style="display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px;">
+            <div style="font-size:11px;color:var(--muted);writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;padding-right:4px;">Actual &#8595;</div>
+            <div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;">
+                <div style="font-size:11px;color:var(--muted);text-align:center;">Placed</div>
+                <div style="font-size:11px;color:var(--muted);text-align:center;">Not placed</div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                <div class="conf-cell tp"><div style="font-size:10px;color:var(--muted);">Placed</div><div class="conf-num" id="conf-tp">—</div><div class="conf-lbl">True Positive</div></div>
+                <div class="conf-cell fp"><div style="font-size:10px;color:var(--muted);">Placed</div><div class="conf-num" id="conf-fp">—</div><div class="conf-lbl">False Positive</div></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <div class="conf-cell fn"><div style="font-size:10px;color:var(--muted);">Not placed</div><div class="conf-num" id="conf-fn">—</div><div class="conf-lbl">False Negative</div></div>
+                <div class="conf-cell tn"><div style="font-size:10px;color:var(--muted);">Not placed</div><div class="conf-num" id="conf-tn">—</div><div class="conf-lbl">True Negative</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="chart-box" style="margin-bottom:18px;">
+        <h4>&#128200; ROC Curve &mdash; AUC score</h4>
+        <div class="roc-legend">
+          <span class="roc-leg-item"><span class="roc-dot" style="background:#3b82f6;height:3px;"></span>Model ROC curve</span>
+          <span class="roc-leg-item"><span class="roc-dot" style="background:rgba(255,255,255,.2);border-top:1px dashed rgba(255,255,255,.3);"></span>Random classifier</span>
+        </div>
+        <div style="position:relative;height:240px;"><canvas id="rocChart" role="img" aria-label="ROC curve">ROC Curve</canvas></div>
+      </div>
+      <div class="section-divider">5-Fold split (hold-out slices)</div>
+      <table class="cv-table">
+        <thead><tr><th>Fold</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-Score</th><th style="width:120px;">Bar</th></tr></thead>
+        <tbody id="cvTableBody"></tbody>
+        <tfoot id="cvFooter"></tfoot>
+      </table>
+      <p style="font-size:12px;color:var(--muted);margin-top:14px;">&#9432; Demo only. True k-fold CV retrains per fold; here each row is a disjoint 40-sample slice. For production, use real held-out data.</p>
+    </div>
+    <div style="display:flex;justify-content:flex-start;">
+      <button type="button" class="btn btn-secondary" onclick="showSection('predict')">&#8592; Back to Predictor</button>
+    </div>
+  </div>
+
+  <footer>Placement Predictor &nbsp;&bull;&nbsp; Spring Boot (8011) + Python Flask ML (5000) + MySQL</footer>
+</div>
+
+<script>
+  // ══════════════════════════════════════════════════════
+  //  BACKEND URLS
+  //  JAVA  → http://localhost:8011/api/students  (saves data to MySQL)
+  //  PYTHON → http://localhost:5000/predict       (ML model prediction)
+  // ══════════════════════════════════════════════════════
+  var JAVA_URL   = 'http://localhost:8011/api/students';
+  var PYTHON_URL = 'http://localhost:5000/predict';
+  var PYTHON_HEALTH = 'http://localhost:5000/health';
+
+  // ── FALLBACK weights (used when Python ML server is offline) ──
+  // These come from the hard-coded logistic regression.
+  // Once you train the model, run update_html_weights.py to replace these.
+  var weights = {
+    bias:-6.0, cgpa:0.55, internships:0.50, projects:0.30,
+    branch_cse:0.10, branch_ece:0.05, branch_mech:-0.10,
+    branch_civil:-0.15, branch_other:-0.05,
+    backlog_penalty:-1.10, codingTest:0.40, englishTest:0.30
+  };
+
+  var codingScore=0, testCompleted=false;
+  var englishScore=0, englishTestCompleted=false;
+  var correctAnswers={}, correctEnglishAnswers={};
+  var pythonOnline = false;
+
+  // ── Check Python health every 10 seconds ──────────────────
+  function checkPythonHealth() {
+    fetch(PYTHON_HEALTH, {method:'GET'})
+      .then(function(r){ return r.ok; })
+      .then(function(ok){
+        pythonOnline = ok;
+        var el = document.getElementById('mlStatus');
+        el.textContent = ok ? '\u25CF ML online (port 5000)' : '\u25CF ML offline';
+        el.className   = 'ml-status ' + (ok ? 'online' : 'offline');
+      })
+      .catch(function(){
+        pythonOnline = false;
+        var el = document.getElementById('mlStatus');
+        el.textContent = '\u25CF ML offline';
+        el.className   = 'ml-status offline';
+      });
+  }
+  checkPythonHealth();
+  setInterval(checkPythonHealth, 10000);
+
+  // ── Question pools ─────────────────────────────────────────
+  function pickRandom(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  var CODING_POOLS = [
+    [{title:'Python: Output of <code>x[1:4]</code> for <code>x=[1,2,3,4,5]</code>?',pre:'x = [1, 2, 3, 4, 5]\nprint(x[1:4])',options:[{v:'a',l:'[1, 2, 3]'},{v:'b',l:'[2, 3, 4]'},{v:'c',l:'[1, 2, 3, 4]'},{v:'d',l:'[2, 3]'}],correct:'b'},
+     {title:'Python: Output of <code>3 ** 2</code>?',pre:'print(3 ** 2)',options:[{v:'a',l:'6'},{v:'b',l:'9'},{v:'c',l:'32'},{v:'d',l:'5'}],correct:'b'}],
+    [{title:'Java: Which keyword is used for inheritance?',options:[{v:'a',l:'extends'},{v:'b',l:'implements'},{v:'c',l:'inherits'},{v:'d',l:'super'}],correct:'a'},
+     {title:'Java: Default value of an uninitialized <code>int</code> field?',options:[{v:'a',l:'0'},{v:'b',l:'null'},{v:'c',l:'undefined'},{v:'d',l:'1'}],correct:'a'}],
+    [{title:'SQL: What does <code>SELECT COUNT(*) FROM students WHERE grade &gt; 8</code> return?',options:[{v:'a',l:'Count of students with grade &gt; 8'},{v:'b',l:'Sum of grades'},{v:'c',l:'Average grade'},{v:'d',l:'All rows'}],correct:'a'},
+     {title:'SQL: Which keyword removes duplicate rows?',options:[{v:'a',l:'DISTINCT'},{v:'b',l:'UNIQUE'},{v:'c',l:'GROUP'},{v:'d',l:'FILTER'}],correct:'a'}],
+    [{title:'Python: Output?',pre:'def f(x):\n    return x * 2\n\nprint(f(5) + f(3))',options:[{v:'a',l:'16'},{v:'b',l:'13'},{v:'c',l:'8'},{v:'d',l:'15'}],correct:'a'},
+     {title:'Python: What does <code>list("ab")</code> produce?',pre:'print(list("ab"))',options:[{v:'a',l:'["ab"]'},{v:'b',l:'["a", "b"]'},{v:'c',l:'["a b"]'},{v:'d',l:'Error'}],correct:'b'}],
+    [{title:'SQL: Which clause filters groups after GROUP BY?',options:[{v:'a',l:'WHERE'},{v:'b',l:'HAVING'},{v:'c',l:'FILTER'},{v:'d',l:'GROUP BY'}],correct:'b'},
+     {title:'SQL: Which join keeps all rows from the left table?',options:[{v:'a',l:'LEFT JOIN'},{v:'b',l:'INNER JOIN'},{v:'c',l:'RIGHT JOIN'},{v:'d',l:'CROSS JOIN'}],correct:'a'}],
+    [{title:'Algorithms: Time complexity of binary search?',options:[{v:'a',l:'O(n)'},{v:'b',l:'O(log n)'},{v:'c',l:'O(n log n)'},{v:'d',l:'O(1)'}],correct:'b'},
+     {title:'Algorithms: Average-case search in a balanced BST?',options:[{v:'a',l:'O(log n)'},{v:'b',l:'O(n)'},{v:'c',l:'O(1)'},{v:'d',l:'O(n²)'}],correct:'a'}],
+    [{title:'Java: Output?',pre:'String str = "Hello";\nstr = str + " World";\nSystem.out.println(str);',options:[{v:'a',l:'Hello'},{v:'b',l:'Hello World'},{v:'c',l:'Compilation Error'},{v:'d',l:'Runtime Error'}],correct:'b'},
+     {title:'Java: Which is true about <code>String</code> in Java?',options:[{v:'a',l:'Immutable'},{v:'b',l:'Mutable by default'},{v:'c',l:'Primitive type'},{v:'d',l:'Same as char[]'}],correct:'a'}],
+    [{title:'SQL: Difference between INNER JOIN and LEFT JOIN?',options:[{v:'a',l:'INNER: matching rows only; LEFT: all from left table'},{v:'b',l:'LEFT: matching only; INNER: all from left'},{v:'c',l:'They are identical'},{v:'d',l:'INNER returns full outer join'}],correct:'a'},
+     {title:'SQL: Primary key constraint implies?',options:[{v:'a',l:'Unique and NOT NULL'},{v:'b',l:'Only unique'},{v:'c',l:'Only NOT NULL'},{v:'d',l:'Foreign key'}],correct:'a'}],
+    [{title:'Python: Output of <code>print(a)</code>?',pre:'a = [1, 2, 3]\nb = a\nb.append(4)\nprint(a)',options:[{v:'a',l:'[1, 2, 3]'},{v:'b',l:'[1, 2, 3, 4]'},{v:'c',l:'[4]'},{v:'d',l:'Error'}],correct:'b'},
+     {title:'Python: What is <code>type({})</code>?',pre:'print(type({}))',options:[{v:'a',l:'list'},{v:'b',l:'dict'},{v:'c',l:'set'},{v:'d',l:'tuple'}],correct:'b'}],
+    [{title:'Data structures: Main advantage of a hash table?',options:[{v:'a',l:'O(1) average for search/insert/delete'},{v:'b',l:'Always sorted'},{v:'c',l:'No memory overhead'},{v:'d',l:'Guaranteed O(log n)'}],correct:'a'},
+     {title:'Data structures: Worst-case search in unbalanced BST?',options:[{v:'a',l:'O(n)'},{v:'b',l:'O(log n)'},{v:'c',l:'O(1)'},{v:'d',l:'O(n log n)'}],correct:'a'}]
+  ];
+
+  var ENGLISH_POOLS = [
+    [{title:'Choose the grammatically correct sentence.',options:[{v:'a',l:'Neither of the students were present.'},{v:'b',l:'Neither of the students was present.'},{v:'c',l:'Neither have been present.'},{v:'d',l:'Neither are present.'}],correct:'b'},
+     {title:'Choose the correct sentence.',options:[{v:'a',l:'Each of the boys were ready.'},{v:'b',l:'Each of the boys was ready.'},{v:'c',l:'Each are ready.'},{v:'d',l:'Each be ready.'}],correct:'b'}],
+    [{title:'Best word: "The manager was impressed by the candidate\'s _____ skills."',options:[{v:'a',l:'articulate'},{v:'b',l:'articulated'},{v:'c',l:'articulating'},{v:'d',l:'articulation'}],correct:'a'},
+     {title:'Best word: "She gave a very _____ presentation."',options:[{v:'a',l:'impressive'},{v:'b',l:'impress'},{v:'c',l:'impressed'},{v:'d',l:'impressing'}],correct:'a'}],
+    [{title:'Identify the grammatically correct sentence.',options:[{v:'a',l:'Each member have submitted their reports.'},{v:'b',l:'Each member has submitted their reports.'},{v:'c',l:'Each member have submitted his reports.'},{v:'d',l:'Each member has submitted his reports.'}],correct:'b'},
+     {title:'Which uses correct subject-verb agreement?',options:[{v:'a',l:'They is ready.'},{v:'b',l:'They are ready.'},{v:'c',l:'They was ready.'},{v:'d',l:'They am ready.'}],correct:'b'}],
+    [{title:'Best word: "I would like to _____ a meeting to discuss the project."',options:[{v:'a',l:'schedule'},{v:'b',l:'fix'},{v:'c',l:'make'},{v:'d',l:'do'}],correct:'a'},
+     {title:'Best word: "Please _____ the document before Friday."',options:[{v:'a',l:'submit'},{v:'b',l:'submission'},{v:'c',l:'submitting'},{v:'d',l:'submitted'}],correct:'a'}],
+    [{title:'Select the correctly punctuated sentence.',options:[{v:'a',l:'The meeting is scheduled for Monday, January 15, 2024 at 3:00 PM.'},{v:'b',l:'The meeting is scheduled for monday, january 15, 2024 at 3:00 pm.'},{v:'c',l:'The meeting is scheduled for Monday, January 15, 2024 at 3:00 pm.'},{v:'d',l:'The meeting is scheduled for Monday, january 15, 2024 at 3:00 PM.'}],correct:'a'},
+     {title:'Which uses correct capitalization?',options:[{v:'a',l:'I work at Google in California.'},{v:'b',l:'I work at google in california.'},{v:'c',l:'i work At google In california.'},{v:'d',l:'I Work at google in California.'}],correct:'a'}]
+  ];
+
+  function renderCodingQuestions(){
+    var el=document.getElementById('codingQuestionsContainer');
+    el.innerHTML=''; correctAnswers={};
+    for(var i=0;i<10;i++){
+      var q=pickRandom(CODING_POOLS[i]),num=i+1;
+      correctAnswers['q'+num]=q.correct;
+      var b=document.createElement('div'); b.className='question-block';
+      var h='<h4>Q'+num+' &mdash; '+q.title+'</h4>';
+      if(q.pre) h+='<pre>'+escapeHtml(q.pre)+'</pre>';
+      q.options.forEach(function(o){h+='<label class="opt-label"><input type="radio" name="q'+num+'" value="'+o.v+'"> '+o.l+'</label>';});
+      b.innerHTML=h; el.appendChild(b);
+    }
+  }
+
+  function renderEnglishQuestions(){
+    var el=document.getElementById('englishQuestionsContainer');
+    el.innerHTML=''; correctEnglishAnswers={};
+    for(var i=0;i<5;i++){
+      var q=pickRandom(ENGLISH_POOLS[i]),num=i+1;
+      correctEnglishAnswers['eq'+num]=q.correct;
+      var b=document.createElement('div'); b.className='question-block';
+      var h='<h4>Q'+num+' &mdash; '+q.title+'</h4>';
+      q.options.forEach(function(o){h+='<label class="opt-label"><input type="radio" name="eq'+num+'" value="'+o.v+'"> '+o.l+'</label>';});
+      b.innerHTML=h; el.appendChild(b);
+    }
+  }
+
+  // ── Section nav ────────────────────────────────────────────
+  var sections=['coding','english','predict','accuracy'];
+  function showSection(name){
+    sections.forEach(function(s){
+      document.getElementById('sec-'+s).classList.toggle('active',s===name);
+      var t=document.getElementById('tab-'+s);
+      t.classList.remove('active');
+      if(s===name) t.classList.add('active');
+    });
+    if(name==='accuracy') renderAccuracyPanel();
+    if(name==='predict')  updatePredictPills();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+
+  // ── Submit coding ──────────────────────────────────────────
+  function submitCodingTest(){
+    var score=0,answered=0;
+    for(var i=1;i<=10;i++){
+      var sel=document.querySelector('input[name="q'+i+'"]:checked');
+      if(sel){answered++;if(sel.value===correctAnswers['q'+i])score++;}
+      document.querySelectorAll('input[name="q'+i+'"]').forEach(function(r){
+        var l=r.closest('.opt-label');
+        if(r.value===correctAnswers['q'+i]) l.classList.add('correct');
+        else if(r.checked) l.classList.add('wrong');
+      });
+    }
+    if(answered<10){alert('Please answer all 10 questions.');return;}
+    codingScore=score; testCompleted=true;
+    document.getElementById('codingTestDiv').style.display='none';
+    document.getElementById('codingDone').style.display='block';
+    var ban=document.getElementById('codingBanner');
+    document.getElementById('codingScoreVal').textContent=score+'/10';
+    ban.classList.toggle('bad',score<5);
+    var g=score>=8?'Excellent':score>=5?'Good':'Needs improvement';
+    document.getElementById('codingScorePill').innerHTML='<span class="pill '+(score>=8?'pill-green':score>=5?'pill-amber':'pill-blue')+'">'+g+'</span>';
+    document.getElementById('tab-coding').classList.add('done');
+  }
+
+  // ── Submit english ─────────────────────────────────────────
+  function submitEnglishTest(){
+    var score=0,answered=0;
+    for(var i=1;i<=5;i++){
+      var sel=document.querySelector('input[name="eq'+i+'"]:checked');
+      if(sel){answered++;if(sel.value===correctEnglishAnswers['eq'+i])score++;}
+      document.querySelectorAll('input[name="eq'+i+'"]').forEach(function(r){
+        var l=r.closest('.opt-label');
+        if(r.value===correctEnglishAnswers['eq'+i]) l.classList.add('correct');
+        else if(r.checked) l.classList.add('wrong');
+      });
+    }
+    if(answered<5){alert('Please answer all 5 questions.');return;}
+    englishScore=score; englishTestCompleted=true;
+    document.getElementById('englishTestDiv').style.display='none';
+    document.getElementById('englishDone').style.display='block';
+    var ban=document.getElementById('englishBanner');
+    document.getElementById('englishScoreVal').textContent=score+'/5';
+    ban.classList.toggle('bad',score<3);
+    var g=score>=4?'Excellent':score>=3?'Good':'Needs improvement';
+    document.getElementById('englishScorePill').innerHTML='<span class="pill '+(score>=4?'pill-green':score>=3?'pill-amber':'pill-blue')+'">'+g+'</span>';
+    document.getElementById('tab-english').classList.add('done');
+  }
+
+  // ── ML model (fallback) ────────────────────────────────────
+  function sigmoid(x){return 1/(1+Math.exp(-x));}
+
+  function safeNumber(v,mn,mx){var n=Number(v);if(isNaN(n)||n<mn||n>mx)return null;return n;}
+
+  function computeZ(features,cFrac,eFrac){
+    var b=features.branch;
+    var c=cFrac!=null?weights.codingTest*cFrac:(testCompleted?weights.codingTest*(codingScore/10):0);
+    var e=eFrac!=null?weights.englishTest*eFrac:(englishTestCompleted?weights.englishTest*(englishScore/5):0);
+    return weights.bias+weights.cgpa*features.cgpa+weights.internships*features.internships+weights.projects*features.projects
+      +(b==='cse'?weights.branch_cse:0)+(b==='ece'?weights.branch_ece:0)+(b==='mech'?weights.branch_mech:0)
+      +(b==='civil'?weights.branch_civil:0)+(b==='other'?weights.branch_other:0)
+      +(features.hasBacklogs?weights.backlog_penalty:0)+c+e;
+  }
+
+  function predictFallback(features){return sigmoid(computeZ(features,null,null));}
+
+  function updatePredictPills(){
+    document.getElementById('pillCoding').textContent=testCompleted?'\uD83D\uDCBB Coding: '+codingScore+'/10':'\uD83D\uDCBB Coding: not attempted';
+    document.getElementById('pillEnglish').textContent=englishTestCompleted?'\uD83D\uDCDA English: '+englishScore+'/5':'\uD83D\uDCDA English: not attempted';
+  }
+
+  // ══════════════════════════════════════════════════════════
+  //  MAIN PREDICT FLOW
+  //  1. Try Python Flask ML API (localhost:5000/predict)
+  //  2. If Python offline → use fallback JS weights
+  //  3. Send data to Java (localhost:8011/api/students) to save in MySQL
+  // ══════════════════════════════════════════════════════════
+  document.getElementById('predForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    var cgpa        = safeNumber(document.getElementById('cgpa').value,0,10);
+    var internships = safeNumber(document.getElementById('internships').value,0,10);
+    var projects    = safeNumber(document.getElementById('projects').value,0,20);
+    var branch      = document.getElementById('branch').value;
+    var hasBacklogs = document.getElementById('backlogs').value==='1';
+    if([cgpa,internships,projects].some(function(v){return v===null;})){
+      alert('Please enter valid values within the stated ranges.'); return;
+    }
+    var features={cgpa:cgpa,internships:internships,projects:projects,branch:branch,hasBacklogs:hasBacklogs};
+
+    var btn=document.getElementById('predictBtn');
+    btn.disabled=true; btn.textContent='Predicting...';
+
+    var prob, usedPython=false;
+
+    // ── Step 1: Try Python ML API ────────────────────────────
+    if(pythonOnline){
+      try {
+        var pyRes = await fetch(PYTHON_URL,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            cgpa:cgpa, internships:internships, projects:projects,
+            branch:branch, hasBacklogs:hasBacklogs,
+            codingTestScore:testCompleted?codingScore:null,
+            englishTestScore:englishTestCompleted?englishScore:null
+          })
+        });
+        if(pyRes.ok){
+          var pyData=await pyRes.json();
+          prob=pyData.probability/100;   // Python returns 0-100, convert to 0-1
+          usedPython=true;
+        }
+      } catch(err){
+        console.log('Python call failed, using fallback:', err.message);
+      }
+    }
+
+    // ── Step 2: Fallback to JS weights if Python unavailable ─
+    if(prob==null){
+      prob=predictFallback(features);
+      usedPython=false;
+    }
+
+    btn.disabled=false; btn.textContent='\uD83C\uDFAF Predict Placement';
+
+    // ── Step 3: Render result ────────────────────────────────
+    renderResult(prob, features, usedPython);
+
+    // ── Step 4: Save to MySQL via Java ───────────────────────
+    saveToBackend(features, prob);
+    document.getElementById('tab-predict').classList.add('done');
+  });
+
+  function renderResult(prob, features, usedPython){
+    var pct=+(prob*100).toFixed(1);
+    document.getElementById('resultCard').style.display='block';
+    var pb=document.getElementById('probBig');
+    pb.textContent=pct+'%';
+    pb.className='prob-big '+(pct>=65?'green':pct>=40?'amber':'red');
+    var badge=document.getElementById('verdictBadge');
+    if(pct>=65){badge.textContent='\u2705 LIKELY PLACED';badge.className='verdict-badge likely';}
+    else if(pct>=40){badge.textContent='\u26A0\uFE0F MODERATE';badge.className='verdict-badge moderate';}
+    else{badge.textContent='\u274C LOW CHANCE';badge.className='verdict-badge unlikely';}
+    // Show source tag
+    var st=document.getElementById('sourceTag');
+    if(usedPython){st.textContent='Trained ML model (Python)';st.className='source-tag ml';}
+    else{st.textContent='Fallback weights (Python offline)';st.className='source-tag fallback';}
+    var gc=pct>=65?'#22c55e':pct>=40?'#f59e0b':'#ef4444';
+    var fill=document.getElementById('gaugeFill');
+    fill.style.background=gc;
+    setTimeout(function(){fill.style.width=pct+'%';},50);
+    var factors=[
+      {name:'CGPA',val:features.cgpa/10,raw:features.cgpa,unit:'/ 10',color:'#3b82f6'},
+      {name:'Internships',val:Math.min(features.internships/5,1),raw:features.internships,unit:'',color:'#22c55e'},
+      {name:'Projects',val:Math.min(features.projects/10,1),raw:features.projects,unit:'',color:'#8b5cf6'},
+      {name:'Coding test',val:testCompleted?codingScore/10:0,raw:testCompleted?codingScore+'/10':'N/A',unit:'',color:'#f59e0b'},
+      {name:'English',val:englishTestCompleted?englishScore/5:0,raw:englishTestCompleted?englishScore+'/5':'N/A',unit:'',color:'#06b6d4'}
+    ];
+    var fd=document.getElementById('factorRows'); fd.innerHTML='';
+    factors.forEach(function(f){
+      var r=document.createElement('div'); r.className='factor-row';
+      r.innerHTML='<div class="factor-name">'+f.name+'</div><div class="factor-bar-wrap"><div class="factor-bar" style="width:0%;background:'+f.color+'" data-w="'+Math.round(f.val*100)+'"></div></div><div class="factor-val" style="color:'+f.color+'">'+f.raw+f.unit+'</div>';
+      fd.appendChild(r);
+    });
+    setTimeout(function(){fd.querySelectorAll('.factor-bar').forEach(function(b){b.style.width=b.dataset.w+'%';});},100);
+    var td=document.getElementById('tipsDiv'); td.innerHTML='';
+    buildTips(prob,features).forEach(function(t){
+      var d=document.createElement('div'); d.className='tip-item';
+      d.innerHTML='<span class="tip-icon">'+t.icon+'</span><span>'+t.text+'</span>';
+      td.appendChild(d);
+    });
+  }
+
+  function buildTips(prob,f){
+    var tips=[];
+    if(f.cgpa<7.5) tips.push({icon:'\uD83D\uDCD8',text:'Aim for CGPA \u2265 7.5 — it has the highest weight.'});
+    else tips.push({icon:'\u2705',text:'Good CGPA! Keep it up through finals.'});
+    if(f.internships===0) tips.push({icon:'\uD83C\uDFE2',text:'No internships — even a short one adds meaningful probability.'});
+    else if(f.internships===1) tips.push({icon:'\uD83D\uDCC8',text:'One internship found. A second would help further.'});
+    if(f.projects<3) tips.push({icon:'\uD83D\uDEE0\uFE0F',text:'Build at least 3 projects with a deployed demo or GitHub link.'});
+    if(f.hasBacklogs) tips.push({icon:'\u26A0\uFE0F',text:'Active backlogs carry a heavy penalty. Clear them ASAP.'});
+    if(!testCompleted) tips.push({icon:'\uD83D\uDCBB',text:'Complete the coding assessment — it adds weight to your score.'});
+    if(!englishTestCompleted) tips.push({icon:'\uD83D\uDCAC',text:'Complete the English test — communication skills matter in drives.'});
+    if(prob>=0.75) tips.push({icon:'\uD83C\uDFAF',text:'Strong profile! Focus on mock interviews and system design.'});
+    return tips;
+  }
+
+  document.getElementById('resetBtn').addEventListener('click',function(){
+    document.getElementById('predForm').reset();
+    document.getElementById('resultCard').style.display='none';
+    document.getElementById('saveConfirm').style.display='none';
+  });
+
+  // ══════════════════════════════════════════════════════════
+  //  SAVE TO MYSQL VIA JAVA BACKEND
+  //  Sends all data to Java Spring Boot at localhost:8011
+  //  Java internally also calls Python if needed, but here
+  //  we send the already-computed probability as well.
+  // ══════════════════════════════════════════════════════════
+  async function saveToBackend(features, probability){
+    var statusEl=document.getElementById('saveStatus');
+    var confirmEl=document.getElementById('saveConfirm');
+    statusEl.textContent='\u23F3 Saving...';
+    statusEl.className='save-status saving';
+    confirmEl.style.display='none';
+    var payload={
+      cgpa:features.cgpa, internships:features.internships,
+      projects:features.projects, branch:features.branch,
+      hasBacklogs:features.hasBacklogs,
+      codingTestScore:testCompleted?codingScore:null,
+      englishTestScore:englishTestCompleted?englishScore:null,
+      probability:+(probability*100).toFixed(2)
+    };
+    try {
+      var res=await fetch(JAVA_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(res.ok){
+        var data=await res.json();
+        statusEl.textContent='\u2705 Saved to DB';
+        statusEl.className='save-status saved';
+        confirmEl.className='save-confirm';
+        confirmEl.innerHTML='&#10003; Saved to MySQL &mdash; ID: <strong>'+data.id+'</strong> &nbsp;&bull;&nbsp; Probability: <strong>'+data.probability+'%</strong> &nbsp;&bull;&nbsp; Verdict: <strong>'+data.verdict+'</strong>';
+        confirmEl.style.display='block';
+      } else {
+        var err=await res.text();
+        statusEl.textContent='\u26A0 Server error '+res.status;
+        statusEl.className='save-status error';
+        confirmEl.className='save-confirm error';
+        confirmEl.innerHTML='&#9888; Backend error '+res.status+': '+err;
+        confirmEl.style.display='block';
+      }
+    } catch(e){
+      statusEl.textContent='\u26A0 Offline mode';
+      statusEl.className='save-status error';
+      confirmEl.className='save-confirm error';
+      confirmEl.innerHTML='&#9888; Cannot reach Java backend at <code>'+JAVA_URL+'</code>. Make sure Spring Boot is running on port 8011.';
+      confirmEl.style.display='block';
+    }
+    setTimeout(function(){statusEl.style.display='none';},5000);
+  }
+
+  // ── Accuracy panel ─────────────────────────────────────────
+  function det01(i,k){var x=Math.sin(i*12.9898+k*78.233+42.42)*43758.5453;return x-Math.floor(x);}
+
+  function generateDataset(n){
+    var data=[];
+    for(var i=0;i<n;i++){
+      var cgpa=5.0+det01(i,0)*5.0, internships=Math.floor(det01(i,1)*4), projects=Math.floor(det01(i,2)*8);
+      var branch=['cse','ece','mech','civil','other'][i%5], hasBacklogs=(i%7===0);
+      var f={cgpa:cgpa,internships:internships,projects:projects,branch:branch,hasBacklogs:hasBacklogs};
+      var cFrac=Math.floor(det01(i,3)*11)/10, eFrac=Math.floor(det01(i,4)*6)/5;
+      var pm=sigmoid(computeZ(f,cFrac,eFrac));
+      var placed=(pm+(det01(i,5)-0.5)*0.4)>=(0.5+(det01(i,6)-0.5)*0.2)?1:0;
+      data.push({features:f,prob:pm,placed:placed});
+    }
+    return data;
+  }
+
+  function computeMetrics(dataset,thr){
+    var tp=0,tn=0,fp=0,fn=0;
+    dataset.forEach(function(d){
+      var pred=d.prob>=thr?1:0;
+      if(pred===1&&d.placed===1)tp++; else if(pred===0&&d.placed===0)tn++;
+      else if(pred===1&&d.placed===0)fp++; else fn++;
+    });
+    var acc=(tp+tn)/(tp+tn+fp+fn), prec=tp/(tp+fp)||0, rec=tp/(tp+fn)||0;
+    var f1=2*prec*rec/(prec+rec)||0;
+    return{accuracy:acc,precision:prec,recall:rec,f1:f1,tp:tp,tn:tn,fp:fp,fn:fn};
+  }
+
+  function computeROC(dataset){
+    var t=[]; for(var i=0;i<=1.01;i+=0.02)t.push(+i.toFixed(2));
+    return t.map(function(thr){
+      var tp=0,fp=0,fn=0,tn=0;
+      dataset.forEach(function(d){
+        var pred=d.prob>=thr?1:0;
+        if(pred===1&&d.placed===1)tp++; else if(pred===1&&d.placed===0)fp++;
+        else if(pred===0&&d.placed===1)fn++; else tn++;
+      });
+      return{fpr:fp/(fp+tn)||0,tpr:tp/(tp+fn)||0};
+    });
+  }
+
+  function computeAUC(pts){
+    var s=pts.slice().sort(function(a,b){return a.fpr-b.fpr;}),auc=0;
+    for(var i=1;i<s.length;i++) auc+=(s[i].fpr-s[i-1].fpr)*(s[i].tpr+s[i-1].tpr)/2;
+    return Math.abs(auc);
+  }
+
+  var fChart=null,rChart=null;
+
+  function renderAccuracyPanel(){
+    var ds=generateDataset(200), m=computeMetrics(ds,0.50);
+    var grid=document.getElementById('metricsGrid'); grid.innerHTML='';
+    [{label:'Accuracy',val:(m.accuracy*100).toFixed(1)+'%',sub:'Overall correct',color:'#3b82f6'},
+     {label:'Precision',val:(m.precision*100).toFixed(1)+'%',sub:'Positive predictive',color:'#22c55e'},
+     {label:'Recall',val:(m.recall*100).toFixed(1)+'%',sub:'True positive rate',color:'#f59e0b'},
+     {label:'F1-Score',val:(m.f1*100).toFixed(1)+'%',sub:'Harmonic mean P & R',color:'#8b5cf6'}
+    ].forEach(function(x){
+      var d=document.createElement('div'); d.className='acc-metric';
+      d.innerHTML='<div class="acc-val" style="color:'+x.color+'">'+x.val+'</div><div class="acc-lbl">'+x.label+'</div><div class="acc-sub">'+x.sub+'</div>';
+      grid.appendChild(d);
+    });
+    document.getElementById('conf-tp').textContent=m.tp;
+    document.getElementById('conf-tn').textContent=m.tn;
+    document.getElementById('conf-fp').textContent=m.fp;
+    document.getElementById('conf-fn').textContent=m.fn;
+    if(fChart) fChart.destroy();
+    fChart=new Chart(document.getElementById('featureChart'),{type:'bar',
+      data:{labels:['CGPA (0.65)','Internships (0.45)','Backlog \u2212(1.10)','Coding (0.30)','Projects (0.20)','English (0.20)'],
+            datasets:[{data:[0.65,0.45,1.10,0.30,0.20,0.20],backgroundColor:['#3b82f6','#22c55e','#ef4444','#f59e0b','#8b5cf6','#06b6d4'],borderRadius:5,borderSkipped:false}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return 'Weight: '+c.parsed.x;}}}},
+        scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#9ca3af',font:{size:11}}},y:{grid:{display:false},ticks:{color:'#d1d5db',font:{size:11}}}}}});
+    var rp=computeROC(ds),auc=computeAUC(rp);
+    if(rChart) rChart.destroy();
+    rChart=new Chart(document.getElementById('rocChart'),{type:'line',
+      data:{datasets:[
+        {label:'Model ROC (AUC = '+auc.toFixed(3)+')',data:rp.map(function(p){return{x:p.fpr,y:p.tpr};}),borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,.08)',fill:true,pointRadius:0,borderWidth:2,tension:0.3},
+        {label:'Random (AUC = 0.50)',data:[{x:0,y:0},{x:1,y:1}],borderColor:'rgba(255,255,255,.2)',borderDash:[5,5],pointRadius:0,borderWidth:1,fill:false}]},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,labels:{color:'#9ca3af',font:{size:11},boxWidth:16}},tooltip:{callbacks:{label:function(c){return 'TPR:'+c.parsed.y.toFixed(2)+' FPR:'+c.parsed.x.toFixed(2);}}}},
+        scales:{x:{type:'linear',min:0,max:1,title:{display:true,text:'False Positive Rate',color:'#6b7280',font:{size:11}},grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#9ca3af',font:{size:11}}},
+                y:{type:'linear',min:0,max:1,title:{display:true,text:'True Positive Rate',color:'#6b7280',font:{size:11}},grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#9ca3af',font:{size:11}}}}}});
+    var cvRows=[];
+    for(var fold=0;fold<5;fold++) cvRows.push(computeMetrics(ds.slice(fold*40,(fold+1)*40),0.50));
+    var tbody=document.getElementById('cvTableBody'); tbody.innerHTML='';
+    cvRows.forEach(function(x,i){
+      var tr=document.createElement('tr');
+      tr.innerHTML='<td class="highlight">Fold '+(i+1)+'</td><td class="highlight">'+(x.accuracy*100).toFixed(1)+'%</td><td>'+(x.precision*100).toFixed(1)+'%</td><td>'+(x.recall*100).toFixed(1)+'%</td><td>'+(x.f1*100).toFixed(1)+'%</td><td class="cv-bar-cell"><div class="cv-bar-wrap"><div class="cv-bar-fill" style="width:'+(x.accuracy*100).toFixed(1)+'%"></div></div></td>';
+      tbody.appendChild(tr);
+    });
+    var mA=cvRows.reduce(function(a,x){return a+x.accuracy;},0)/5;
+    var mP=cvRows.reduce(function(a,x){return a+x.precision;},0)/5;
+    var mR=cvRows.reduce(function(a,x){return a+x.recall;},0)/5;
+    var mF=cvRows.reduce(function(a,x){return a+x.f1;},0)/5;
+    document.getElementById('cvFooter').innerHTML='<tr style="border-top:1px solid rgba(255,255,255,.1);"><td class="highlight" style="color:#fcd34d;">Mean</td><td class="highlight" style="color:#fcd34d;">'+(mA*100).toFixed(1)+'%</td><td style="color:#fcd34d;">'+(mP*100).toFixed(1)+'%</td><td style="color:#fcd34d;">'+(mR*100).toFixed(1)+'%</td><td style="color:#fcd34d;">'+(mF*100).toFixed(1)+'%</td><td class="cv-bar-cell"><div class="cv-bar-wrap"><div class="cv-bar-fill" style="width:'+(mA*100).toFixed(1)+'%;background:#f59e0b;"></div></div></td></tr>';
+  }
+
+  document.addEventListener('DOMContentLoaded',function(){
+    renderCodingQuestions();
+    renderEnglishQuestions();
+  });
+</script>
+</body>
+</html>

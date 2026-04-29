@@ -1,0 +1,30 @@
+{
+  "bias": -21.595933,
+  "cgpa": 2.028266,
+  "internships": 1.471346,
+  "projects": 1.070964,
+  "backlog_penalty": -4.647008,
+  "codingTest": 3.068126,
+  "englishTest": 3.257665,
+  "branch_cse": 0.0,
+  "branch_ece": 0.0,
+  "branch_mech": 0.0,
+  "branch_civil": 0.0,
+  "branch_other": 0.0,
+  "_accuracy_pct": 97.5,
+  "_auc": 1.0,
+  "_trained_on": 200,
+  "_features": [
+    "cgpa",
+    "internships",
+    "projects",
+    "has_backlogs",
+    "coding_frac",
+    "english_frac",
+    "branch_cse",
+    "branch_ece",
+    "branch_mech",
+    "branch_civil",
+    "branch_other"
+  ]
+}
